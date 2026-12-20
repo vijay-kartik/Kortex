@@ -9,6 +9,7 @@ import dev.kortex.graph_core.AssertionPredicate
 import dev.kortex.graph_core.NodeType
 import dev.kortex.graph_storage.FactWriter
 import dev.kortex.graph_storage.PredicateResolver
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -220,6 +221,8 @@ class KnowledgeExtractionTool(
                 fact.warnings.forEach { append(" [$it]") }
             }
         )
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         SaveOutcome.Failed("${fact.personName} ${fact.displayPredicate} ${fact.objectName.orEmpty()}: ${e.message}")
     }

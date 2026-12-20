@@ -1,9 +1,11 @@
 package dev.kortex.graph_tools
 
+import dev.kortex.core.llm.EmbeddingProvider
 import dev.kortex.graph_core.AssertionPredicate
 import dev.kortex.graph_core.NodeType
 import java.time.LocalDateTime
 import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -12,6 +14,7 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class KnowledgeExtractionToolTest {
@@ -105,6 +108,27 @@ class KnowledgeExtractionToolTest {
         assertFalse(missing.ok)
         assertTrue(missing.content.startsWith("Missing facts."))
         assertEquals("The facts array was empty — nothing to save.", empty.content)
+        assertTrue(writer.facts.isEmpty())
+    }
+
+    @Test
+    fun `cancellation from the embedder propagates instead of becoming a failed fact`() = runTest {
+        val writer = FakeFactWriter()
+        val cancelling = object : EmbeddingProvider {
+            override suspend fun embed(text: String): FloatArray = throw CancellationException("cancelled")
+        }
+        val tool = KnowledgeExtractionTool(writer, cancelling, FixedPredicates, zone)
+
+        try {
+            tool.execute(
+                batch(
+                    fact("personName" to "Kartik", "predicate" to "LIVES_IN", "objectName" to "Delhi"),
+                ),
+            )
+            fail("expected CancellationException")
+        } catch (_: CancellationException) {
+            // expected
+        }
         assertTrue(writer.facts.isEmpty())
     }
 }
